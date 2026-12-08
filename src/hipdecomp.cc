@@ -81,11 +81,41 @@ static void initRocshmemFromMPIComm(MPI_Comm mpi_comm) {
 }
 #endif
 
-static bool checkEnvVar(const char* env_var_str) {
+static bool checkEnvVarSingle(const char* env_var_str) {
   const char* env_var_val_str = std::getenv(env_var_str);
   bool result = false;
   if (env_var_val_str) { result = std::strtol(env_var_val_str, nullptr, 10) == 1; }
   return result;
+}
+
+static bool checkEnvVar(hipdecompHandle_t& handle, const char* env_var_str_hip, const char* env_var_str_cu) {
+  bool result = false;
+  if (checkEnvVarSingle(env_var_str_hip)) {
+    result = true;
+  } else if (checkEnvVarSingle(env_var_str_cu)) {
+#if !defined(USE_CUDECOMP_NAMES)
+    if (handle->rank == 0) {
+      printf("HIPDECOMP:WARN: Using %s for cuDecomp compatibility; prefer %s.\n", env_var_str_cu, env_var_str_hip);
+    }
+#endif
+    result = true;
+  }
+  return result;
+}
+
+static const char* checkEnvVarStr(hipdecompHandle_t& handle, const char* env_var_str_hip, const char* env_var_str_cu) {
+  const char* result_hip = std::getenv(env_var_str_hip);
+  if (result_hip) { return result_hip; }
+  const char* result_cu = std::getenv(env_var_str_cu);
+  if (result_cu) {
+#if !defined(USE_CUDECOMP_NAMES)
+    if (handle->rank == 0) {
+      printf("HIPDECOMP:WARN: Using %s for cuDecomp compatibility; prefer %s.\n", env_var_str_cu, env_var_str_hip);
+    }
+#endif
+    return result_cu;
+  }
+  return nullptr;
 }
 
 static void checkTransposeCommBackend(hipdecompTransposeCommBackend_t comm_backend) {
@@ -197,28 +227,30 @@ static void gatherGlobalMPIInfo(hipdecompHandle_t& handle) {
 }
 
 static void getHipdecompEnvVars(hipdecompHandle_t& handle) {
-  // Check HIPDECOMP_ENABLE_NCCL_UBR (NCCL user buffer registration)
-  handle->nccl_enable_ubr = checkEnvVar("HIPDECOMP_ENABLE_NCCL_UBR");
+  // Check RCCL user buffer registration)
+  handle->nccl_enable_ubr = checkEnvVar(handle, "HIPDECOMP_ENABLE_RCCL_UBR", "CUDECOMP_ENABLE_NCCL_UBR");
 
-  // Check HIPDECOMP_ENABLE_CUMEM (HIP VMM allocations for work buffers)
-  handle->hip_cumem_enable = checkEnvVar("HIPDECOMP_ENABLE_CUMEM");
+  // Check HIP hipMem API usage (VMM allocations for work buffers)
+  handle->hip_cumem_enable = checkEnvVar(handle, "HIPDECOMP_ENABLE_HIPMEM", "CUDECOMP_ENABLE_CUMEM");
   if (handle->hip_cumem_enable) {
     if (handle->rank == 0) {
-      printf("HIPDECOMP:WARN: HIPDECOMP_ENABLE_CUMEM is set but HIP version used for compilation does not "
+      printf("HIPDECOMP:WARN: HIPDECOMP_ENABLE_HIPMEM is set but HIP version used for compilation does not "
              "support fabric allocations. Disabling this feature.\n");
     }
     handle->hip_cumem_enable = false;
   }
 
-  // Check HIPDECOMP_ENABLE_HIP_GRAPHS (HIP Graphs usage in pipelined backends)
-  handle->hip_graphs_enable = checkEnvVar("HIPDECOMP_ENABLE_hip_graphS");
+  // Check HIP Graphs usage in pipelined backends
+  handle->hip_graphs_enable = checkEnvVar(handle, "HIPDECOMP_ENABLE_HIP_GRAPHS", "CUDECOMP_ENABLE_CUDA_GRAPHS");
   if (handle->hip_graphs_enable) {}
 
-  // Check HIPDECOMP_ENABLE_PERFORMANCE_REPORT (Performance reporting)
-  handle->performance_report_enable = checkEnvVar("HIPDECOMP_ENABLE_PERFORMANCE_REPORT");
+  // Check Performance reporting
+  handle->performance_report_enable =
+      checkEnvVar(handle, "HIPDECOMP_ENABLE_PERFORMANCE_REPORT", "CUDECOMP_ENABLE_PERFORMANCE_REPORT");
 
-  // Check HIPDECOMP_PERFORMANCE_REPORT_DETAIL (Performance report detail level)
-  const char* performance_detail_str = std::getenv("HIPDECOMP_PERFORMANCE_REPORT_DETAIL");
+  // Check Performance report detail level
+  const char* performance_detail_str =
+      checkEnvVarStr(handle, "HIPDECOMP_PERFORMANCE_REPORT_DETAIL", "CUDECOMP_PERFORMANCE_REPORT_DETAIL");
   if (performance_detail_str) {
     int32_t detail = std::strtol(performance_detail_str, nullptr, 10);
     if (detail >= 0 && detail <= 2) {
@@ -228,8 +260,9 @@ static void getHipdecompEnvVars(hipdecompHandle_t& handle) {
     }
   }
 
-  // Check HIPDECOMP_PERFORMANCE_REPORT_SAMPLES (Number of performance samples to keep)
-  const char* performance_samples_str = std::getenv("HIPDECOMP_PERFORMANCE_REPORT_SAMPLES");
+  // Check Number of performance samples to keep
+  const char* performance_samples_str =
+      checkEnvVarStr(handle, "HIPDECOMP_PERFORMANCE_REPORT_SAMPLES", "CUDECOMP_PERFORMANCE_REPORT_SAMPLES");
   if (performance_samples_str) {
     int32_t samples = std::strtol(performance_samples_str, nullptr, 10);
     if (samples > 0) { // Only require positive values
@@ -240,8 +273,9 @@ static void getHipdecompEnvVars(hipdecompHandle_t& handle) {
     }
   }
 
-  // Check HIPDECOMP_PERFORMANCE_REPORT_WARMUP_SAMPLES (Number of initial samples to ignore)
-  const char* performance_warmup_str = std::getenv("HIPDECOMP_PERFORMANCE_REPORT_WARMUP_SAMPLES");
+  // Check Number of initial samples to ignore
+  const char* performance_warmup_str = checkEnvVarStr(handle, "HIPDECOMP_PERFORMANCE_REPORT_WARMUP_SAMPLES",
+                                                      "CUDECOMP_PERFORMANCE_REPORT_WARMUP_SAMPLES");
   if (performance_warmup_str) {
     int32_t warmup_samples = std::strtol(performance_warmup_str, nullptr, 10);
     if (warmup_samples >= 0) { // Only require non-negative values
@@ -252,23 +286,29 @@ static void getHipdecompEnvVars(hipdecompHandle_t& handle) {
     }
   }
 
-  // Check HIPDECOMP_PERFORMANCE_REPORT_WRITE_DIR (Directory for CSV performance reports)
-  const char* performance_write_dir_str = std::getenv("HIPDECOMP_PERFORMANCE_REPORT_WRITE_DIR");
+  // Check Directory for CSV performance reports
+  const char* performance_write_dir_str =
+      checkEnvVarStr(handle, "HIPDECOMP_PERFORMANCE_REPORT_WRITE_DIR", "CUDECOMP_PERFORMANCE_REPORT_WRITE_DIR");
   if (performance_write_dir_str) { handle->performance_report_write_dir = std::string(performance_write_dir_str); }
 
   // Check HIPDECOMP_USE_COL_MAJOR_RANK_ORDER (Column-major rank assignment)
-  handle->use_col_major_rank_order = checkEnvVar("HIPDECOMP_USE_COL_MAJOR_RANK_ORDER");
+  handle->use_col_major_rank_order =
+      checkEnvVar(handle, "HIPDECOMP_USE_COL_MAJOR_RANK_ORDER", "CUDECOMP_USE_COL_MAJOR_RANK_ORDER");
 }
 
 #ifdef ENABLE_ROCSHMEM
 static void inspectRocshmemEnvVars(hipdecompHandle_t& handle) {
   // Check ROCSHMEM_HEAP_SIZE (rocSHMEM only accepts a plain number of bytes)
-  char* heap_size_str = std::getenv("ROCSHMEM_HEAP_SIZE");
+  const char* heap_size_str = std::getenv("ROCSHMEM_HEAP_SIZE");
   if (heap_size_str) {
     handle->rocshmem_heap_size = std::strtoull(heap_size_str, nullptr, 10);
   } else {
     // rocSHMEM heap size defaults to 1 GiB
     handle->rocshmem_heap_size = 1ull << 30;
+  }
+  // warn if only NVSHMEM env var is set
+  if (handle->rank == 0 && !heap_size_str && std::getenv("NVSHMEM_SYMMETRIC_SIZE")) {
+    printf("HIPDECOMP:WARN: NVSHMEM_SYMMETRIC_SIZE is not compatible with rocSHMEM, use ROCSHMEM_HEAP_SIZE instead.\n");
   }
 }
 #endif
