@@ -230,7 +230,7 @@ static void getHipdecompEnvVars(hipdecompHandle_t& handle) {
   // Check RCCL user buffer registration)
   handle->nccl_enable_ubr = checkEnvVar(handle, "HIPDECOMP_ENABLE_RCCL_UBR", "CUDECOMP_ENABLE_NCCL_UBR");
 
-  // Check HIP VMM allocations for work buffers
+  // Check HIP hipMem API usage (VMM allocations for work buffers)
   handle->hip_cumem_enable = checkEnvVar(handle, "HIPDECOMP_ENABLE_HIPMEM", "CUDECOMP_ENABLE_CUMEM");
   if (handle->hip_cumem_enable) {
     if (handle->rank == 0) {
@@ -240,15 +240,15 @@ static void getHipdecompEnvVars(hipdecompHandle_t& handle) {
     handle->hip_cumem_enable = false;
   }
 
-  // Check HIPDECOMP_ENABLE_HIP_GRAPHS (HIP Graphs usage in pipelined backends)
+  // Check HIP Graphs usage in pipelined backends
   handle->hip_graphs_enable = checkEnvVar(handle, "HIPDECOMP_ENABLE_HIP_GRAPHS", "CUDECOMP_ENABLE_CUDA_GRAPHS");
   if (handle->hip_graphs_enable) {}
 
-  // Check HIPDECOMP_ENABLE_PERFORMANCE_REPORT (Performance reporting)
+  // Check Performance reporting
   handle->performance_report_enable =
       checkEnvVar(handle, "HIPDECOMP_ENABLE_PERFORMANCE_REPORT", "CUDECOMP_ENABLE_PERFORMANCE_REPORT");
 
-  // Check HIPDECOMP_PERFORMANCE_REPORT_DETAIL (Performance report detail level)
+  // Check Performance report detail level
   const char* performance_detail_str =
       checkEnvVarStr(handle, "HIPDECOMP_PERFORMANCE_REPORT_DETAIL", "CUDECOMP_PERFORMANCE_REPORT_DETAIL");
   if (performance_detail_str) {
@@ -260,7 +260,7 @@ static void getHipdecompEnvVars(hipdecompHandle_t& handle) {
     }
   }
 
-  // Check HIPDECOMP_PERFORMANCE_REPORT_SAMPLES (Number of performance samples to keep)
+  // Check Number of performance samples to keep
   const char* performance_samples_str =
       checkEnvVarStr(handle, "HIPDECOMP_PERFORMANCE_REPORT_SAMPLES", "CUDECOMP_PERFORMANCE_REPORT_SAMPLES");
   if (performance_samples_str) {
@@ -273,7 +273,7 @@ static void getHipdecompEnvVars(hipdecompHandle_t& handle) {
     }
   }
 
-  // Check HIPDECOMP_PERFORMANCE_REPORT_WARMUP_SAMPLES (Number of initial samples to ignore)
+  // Check Number of initial samples to ignore
   const char* performance_warmup_str = checkEnvVarStr(handle, "HIPDECOMP_PERFORMANCE_REPORT_WARMUP_SAMPLES",
                                                       "CUDECOMP_PERFORMANCE_REPORT_WARMUP_SAMPLES");
   if (performance_warmup_str) {
@@ -286,7 +286,7 @@ static void getHipdecompEnvVars(hipdecompHandle_t& handle) {
     }
   }
 
-  // Check HIPDECOMP_PERFORMANCE_REPORT_WRITE_DIR (Directory for CSV performance reports)
+  // Check Directory for CSV performance reports
   const char* performance_write_dir_str =
       checkEnvVarStr(handle, "HIPDECOMP_PERFORMANCE_REPORT_WRITE_DIR", "CUDECOMP_PERFORMANCE_REPORT_WRITE_DIR");
   if (performance_write_dir_str) { handle->performance_report_write_dir = std::string(performance_write_dir_str); }
